@@ -14,12 +14,8 @@
 > # call that ends in "yes" is longer. A model with duration would look good
 > # but could not be used before the call.
 > 
-> library(car)    # for vif()
+> library(car)    # for vif(). Install once with install.packages("car")
 
-> library(pROC)   # for the ROC curve and the AUC
-
-> # Install once with install.packages(c("car", "pROC"))
-> 
 > data <- read.csv("data/bank_clean.csv", stringsAsFactors = TRUE)
 
 > data$y <- factor(data$y, levels = c("no", "yes"))
@@ -146,11 +142,25 @@ euribor3m   2.133236  1        1.460560
 model_1 49 18211.00
 model_2 45 18487.86
 
-> auc(test$y, prob_1)
-Area under the curve: 0.7847
+> # AUC = the chance that a random "yes" client gets a higher score than a
+> # random "no" client (0.5 = guessing, 1 = perfect).
+> n_yes <- sum(test$y == "yes")
 
-> auc(test$y, prob_2)
-Area under the curve: 0.7792
+> n_no <- sum(test$y == "no")
+
+> rank_1 <- rank(prob_1)
+
+> auc_1 <- (sum(rank_1[test$y == "yes"]) - n_yes * (n_yes + 1) / 2) / (n_yes * n_no)
+
+> auc_1
+[1] 0.784698
+
+> rank_2 <- rank(prob_2)
+
+> auc_2 <- (sum(rank_2[test$y == "yes"]) - n_yes * (n_yes + 1) / 2) / (n_yes * n_no)
+
+> auc_2
+[1] 0.7791934
 
 > # Model 2 is almost as good as model 1, and it has no multicollinearity
 > # problem. We use model 2.
@@ -331,17 +341,24 @@ Predicted   no  yes
 > 2 * TP / (2 * TP + FP + FN)   # F1 score
 [1] 0.476865
 
-> # ROC curve and AUC
-> roc_curve <- roc(test$y, prob_2)
+> # ROC curve: sort the clients from the highest to the lowest score, then
+> # count how many "yes" (true positives) and "no" (false positives) we have
+> # found so far.
+> ordered_y <- test$y[order(prob_2, decreasing = TRUE)]
 
-> auc(roc_curve)
-Area under the curve: 0.7792
+> true_positive_rate <- cumsum(ordered_y == "yes") / n_yes
+
+> false_positive_rate <- cumsum(ordered_y == "no") / n_no
 
 > png("figures/h4_roc.png", width = 800, height = 800, res = 120)
 
-> plot(roc_curve, main = "ROC curve (test data)")
+> plot(false_positive_rate, true_positive_rate, type = "l", lwd = 2, col = "blue",
++      main = "ROC curve (test data)",
++      xlab = "False positive rate", ylab = "True positive rate")
 
-> text(0.3, 0.2, paste("AUC =", round(auc(roc_curve), 3)))
+> abline(0, 1, lty = 2)
+
+> text(0.7, 0.2, paste("AUC =", round(auc_2, 3)))
 
 > dev.off()
 null device 

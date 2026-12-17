@@ -5,7 +5,7 @@ Author: Hamza Khawti, GISMA University of Applied Sciences, December 2026
 ## Project description
 A Portuguese bank called its clients by phone to sell a term deposit. This project uses the real data of these
 campaigns to find out which factors are linked to a successful call (the client says "yes").
-Four hypotheses are tested in R. The code uses base R and two packages: `car` and `pROC`.
+Four hypotheses are tested in R. The code uses base R and one package: `car`.
 
 ## Data
 - File: `data/bank-additional-full.csv` (41,188 calls, 21 columns, separator ";").
@@ -21,7 +21,7 @@ Four hypotheses are tested in R. The code uses base R and two packages: `car` an
 | H1 | Does the contact type (cellular or telephone) change the success rate? | Two-proportion test (chi-square), odds ratio |
 | H2 | Do subscribers get a different number of calls than non-subscribers? | Welch t-test on log(calls), Wilcoxon test |
 | H3 | Does the job of the client change the success rate? | Chi-square test of independence, Cramer's V |
-| H4 | Does the contact type still matter after controlling for the other variables? | Logistic regression, likelihood ratio test, confusion matrix, ROC and AUC |
+| H4 | Does the contact type still matter after controlling for the other variables? | Logistic regression, likelihood ratio test, confusion matrix, ROC curve and AUC |
 
 ## Main results
 - H1: cellular 14.74% vs telephone 5.23% success; chi-square = 862.08, p < 0.001; odds ratio 3.13.
@@ -43,7 +43,7 @@ output/    console output of each script
 ```
 
 ## How to run
-1. Install R and RStudio. Install the packages once: `install.packages(c("car", "pROC"))`.
+1. Install R and RStudio. Install the package once: `install.packages("car")`.
 2. Set the working directory to the project folder: `setwd("path/to/b105-bank-marketing-analysis")`.
 3. Run the scripts in order, 01 first (it creates `data/bank_clean.csv`), then 02 to 06.
 4. The graphs are saved with `png()` and `dev.off()`. To see a graph in RStudio, run the plot lines without these two lines.

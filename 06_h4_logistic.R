@@ -13,9 +13,7 @@
 # call that ends in "yes" is longer. A model with duration would look good
 # but could not be used before the call.
 
-library(car)    # for vif()
-library(pROC)   # for the ROC curve and the AUC
-# Install once with install.packages(c("car", "pROC"))
+library(car)    # for vif(). Install once with install.packages("car")
 
 data <- read.csv("data/bank_clean.csv", stringsAsFactors = TRUE)
 data$y <- factor(data$y, levels = c("no", "yes"))
@@ -79,8 +77,19 @@ prob_1 <- predict(model_1, test, type = "response")
 prob_2 <- predict(model_2, test, type = "response")
 
 AIC(model_1, model_2)
-auc(test$y, prob_1)
-auc(test$y, prob_2)
+
+# AUC = the chance that a random "yes" client gets a higher score than a
+# random "no" client (0.5 = guessing, 1 = perfect).
+n_yes <- sum(test$y == "yes")
+n_no <- sum(test$y == "no")
+
+rank_1 <- rank(prob_1)
+auc_1 <- (sum(rank_1[test$y == "yes"]) - n_yes * (n_yes + 1) / 2) / (n_yes * n_no)
+auc_1
+
+rank_2 <- rank(prob_2)
+auc_2 <- (sum(rank_2[test$y == "yes"]) - n_yes * (n_yes + 1) / 2) / (n_yes * n_no)
+auc_2
 
 # Model 2 is almost as good as model 1, and it has no multicollinearity
 # problem. We use model 2.
@@ -140,13 +149,19 @@ TP / (TP + FP)           # precision
 TP / (TP + FN)           # recall
 2 * TP / (2 * TP + FP + FN)   # F1 score
 
-# ROC curve and AUC
-roc_curve <- roc(test$y, prob_2)
-auc(roc_curve)
+# ROC curve: sort the clients from the highest to the lowest score, then
+# count how many "yes" (true positives) and "no" (false positives) we have
+# found so far.
+ordered_y <- test$y[order(prob_2, decreasing = TRUE)]
+true_positive_rate <- cumsum(ordered_y == "yes") / n_yes
+false_positive_rate <- cumsum(ordered_y == "no") / n_no
 
 png("figures/h4_roc.png", width = 800, height = 800, res = 120)
-plot(roc_curve, main = "ROC curve (test data)")
-text(0.3, 0.2, paste("AUC =", round(auc(roc_curve), 3)))
+plot(false_positive_rate, true_positive_rate, type = "l", lwd = 2, col = "blue",
+     main = "ROC curve (test data)",
+     xlab = "False positive rate", ylab = "True positive rate")
+abline(0, 1, lty = 2)
+text(0.7, 0.2, paste("AUC =", round(auc_2, 3)))
 dev.off()
 
 # ---- 6. What does it mean for the bank? The 20% best clients ----
