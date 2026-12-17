@@ -1,0 +1,363 @@
+
+> # 06_h4_logistic.R
+> # Hypothesis 4: does the contact type still matter when we control for the
+> # other variables (client, call, previous campaign and economy)?
+> #
+> # We use logistic regression: it predicts the chance that a client says yes.
+> #
+> # H0: the coefficient of "contact = telephone" is 0 (no effect, when all
+> #     other variables stay the same).
+> # H1: the coefficient is not 0.
+> # alpha = 0.05
+> #
+> # The call duration is NOT used. It is only known after the call, and a
+> # call that ends in "yes" is longer. A model with duration would look good
+> # but could not be used before the call.
+> 
+> library(car)    # for vif()
+
+> library(pROC)   # for the ROC curve and the AUC
+
+> # Install once with install.packages(c("car", "pROC"))
+> 
+> data <- read.csv("data/bank_clean.csv", stringsAsFactors = TRUE)
+
+> data$y <- factor(data$y, levels = c("no", "yes"))
+
+> data$month <- factor(data$month, levels = c("mar", "apr", "may", "jun", "jul",
++                                             "aug", "sep", "oct", "nov", "dec"))
+
+> # ---- 1. How does the effect of contact change when we add variables? ----
+> 
+> # contact alone (the same result as in hypothesis 1)
+> m1 <- glm(y ~ contact, data = data, family = binomial)
+
+> # contact and month
+> m2 <- glm(y ~ contact + month, data = data, family = binomial)
+
+> # contact and the euribor 3 month rate
+> m3 <- glm(y ~ contact + euribor3m, data = data, family = binomial)
+
+> # odds ratio of cellular compared with telephone (the sign is turned around)
+> exp(-coef(m1)["contacttelephone"])
+contacttelephone 
+        3.130939 
+
+> exp(-coef(m2)["contacttelephone"])
+contacttelephone 
+        3.551861 
+
+> exp(-coef(m3)["contacttelephone"])
+contacttelephone 
+        1.368104 
+
+> # ---- 2. Split the data: 80% to build the model, 20% to test it ----
+> 
+> set.seed(123)
+
+> train_rows <- sample(nrow(data), round(0.8 * nrow(data)))
+
+> train <- data[train_rows, ]
+
+> test <- data[-train_rows, ]
+
+> nrow(train)   # 32941
+[1] 32941
+
+> nrow(test)    # 8235
+[1] 8235
+
+> # only 11.3% of the clients say yes, in both parts
+> round(prop.table(table(train$y)), 3)
+
+   no   yes 
+0.888 0.112 
+
+> round(prop.table(table(test$y)), 3)
+
+   no   yes 
+0.887 0.113 
+
+> # a model that always says "no" is right this often (the baseline)
+> mean(test$y == "no")
+[1] 0.8865817
+
+> # ---- 3. Two models. Which one is better? ----
+> 
+> # Model 1: client, call and previous campaign variables and ALL 5 economy
+> # variables
+> model_1 <- glm(y ~ age + job + marital + education + default + housing +
++                  contact + month + day_of_week + campaign + previous +
++                  poutcome + emp.var.rate + cons.price.idx + cons.conf.idx +
++                  euribor3m + nr.employed,
++                data = train, family = binomial)
+
+> # The 5 economy variables are very similar to each other (multicollinearity).
+> # Look at the last column (GVIF^(1/(2*Df))): above about 2.2 is a problem.
+> vif(model_1)
+                     GVIF Df GVIF^(1/(2*Df))
+age              2.203577  1        1.484445
+job              5.677698 11        1.082133
+marital          1.445589  3        1.063345
+education        3.214216  7        1.086975
+default          1.143732  1        1.069454
+housing          1.011910  2        1.002964
+contact          2.404092  1        1.550513
+month           62.586959  9        1.258359
+day_of_week      1.065018  4        1.007905
+campaign         1.043953  1        1.021740
+previous         4.137593  1        2.034108
+poutcome         4.107777  2        1.423645
+emp.var.rate   140.553382  1       11.855521
+cons.price.idx  65.040897  1        8.064794
+cons.conf.idx    5.381968  1        2.319907
+euribor3m      138.498648  1       11.768545
+nr.employed    168.035135  1       12.962837
+
+> # Model 2: only one economy variable (euribor3m)
+> model_2 <- glm(y ~ age + job + marital + education + default + housing +
++                  contact + month + day_of_week + campaign + previous +
++                  poutcome + euribor3m,
++                data = train, family = binomial)
+
+> vif(model_2)
+                GVIF Df GVIF^(1/(2*Df))
+age         2.188662  1        1.479413
+job         5.629385 11        1.081713
+marital     1.442589  3        1.062977
+education   3.190897  7        1.086410
+default     1.133053  1        1.064449
+housing     1.009132  2        1.002275
+contact     1.401154  1        1.183703
+month       2.374208  9        1.049209
+day_of_week 1.046890  4        1.005744
+campaign    1.039323  1        1.019472
+previous    3.904482  1        1.975976
+poutcome    4.068454  2        1.420226
+euribor3m   2.133236  1        1.460560
+
+> # Compare the models on the test data
+> prob_1 <- predict(model_1, test, type = "response")
+
+> prob_2 <- predict(model_2, test, type = "response")
+
+> AIC(model_1, model_2)
+        df      AIC
+model_1 49 18211.00
+model_2 45 18487.86
+
+> auc(test$y, prob_1)
+Area under the curve: 0.7847
+
+> auc(test$y, prob_2)
+Area under the curve: 0.7792
+
+> # Model 2 is almost as good as model 1, and it has no multicollinearity
+> # problem. We use model 2.
+> 
+> # ---- 4. Test the hypothesis (model 2 on all the data) ----
+> 
+> final_model <- glm(y ~ age + job + marital + education + default + housing +
++                      contact + month + day_of_week + campaign + previous +
++                      poutcome + euribor3m,
++                    data = data, family = binomial)
+
+> summary(final_model)
+
+Call:
+glm(formula = y ~ age + job + marital + education + default + 
+    housing + contact + month + day_of_week + campaign + previous + 
+    poutcome + euribor3m, family = binomial, data = data)
+
+Coefficients:
+                              Estimate Std. Error z value Pr(>|z|)    
+(Intercept)                  -0.257119   0.189084  -1.360 0.173890    
+age                           0.002562   0.002096   1.223 0.221493    
+jobblue-collar               -0.206022   0.068108  -3.025 0.002487 ** 
+jobentrepreneur              -0.123946   0.106341  -1.166 0.243798    
+jobhousemaid                 -0.081504   0.126477  -0.644 0.519307    
+jobmanagement                -0.092563   0.074272  -1.246 0.212667    
+jobretired                    0.260026   0.093091   2.793 0.005218 ** 
+jobself-employed             -0.085899   0.100603  -0.854 0.393193    
+jobservices                  -0.158318   0.074369  -2.129 0.033270 *  
+jobstudent                    0.282300   0.098430   2.868 0.004130 ** 
+jobtechnician                -0.039906   0.061261  -0.651 0.514779    
+jobunemployed                -0.028202   0.109885  -0.257 0.797451    
+jobunknown                   -0.120653   0.210129  -0.574 0.565843    
+maritalmarried                0.057356   0.059381   0.966 0.334097    
+maritalsingle                 0.110237   0.067514   1.633 0.102511    
+maritalunknown                0.256070   0.369529   0.693 0.488333    
+educationbasic.6y             0.091108   0.103081   0.884 0.376779    
+educationbasic.9y            -0.044675   0.081805  -0.546 0.584986    
+educationhigh.school          0.011204   0.079452   0.141 0.887858    
+educationilliterate           0.790343   0.657857   1.201 0.229600    
+educationprofessional.course  0.037569   0.087536   0.429 0.667786    
+educationuniversity.degree    0.102249   0.079562   1.285 0.198741    
+educationunknown              0.155411   0.103634   1.500 0.133712    
+defaultunknown               -0.270724   0.057314  -4.724 2.32e-06 ***
+housingunknown               -0.054209   0.117873  -0.460 0.645594    
+housingyes                   -0.044170   0.035554  -1.242 0.214111    
+contacttelephone             -0.173400   0.051820  -3.346 0.000819 ***
+monthapr                     -1.090694   0.104039 -10.484  < 2e-16 ***
+monthmay                     -1.695566   0.099049 -17.118  < 2e-16 ***
+monthjun                     -0.678040   0.107086  -6.332 2.42e-10 ***
+monthjul                     -0.565075   0.107707  -5.246 1.55e-07 ***
+monthaug                     -0.880417   0.105421  -8.351  < 2e-16 ***
+monthsep                     -0.667263   0.128944  -5.175 2.28e-07 ***
+monthoct                     -0.456415   0.122486  -3.726 0.000194 ***
+monthnov                     -1.035340   0.110188  -9.396  < 2e-16 ***
+monthdec                     -0.394375   0.184740  -2.135 0.032781 *  
+day_of_weekmon               -0.195265   0.057024  -3.424 0.000616 ***
+day_of_weekthu                0.061730   0.054918   1.124 0.260994    
+day_of_weektue                0.066210   0.056555   1.171 0.241708    
+day_of_weekwed                0.145209   0.056254   2.581 0.009843 ** 
+campaign                     -0.051869   0.009219  -5.626 1.84e-08 ***
+previous                      0.208050   0.051170   4.066 4.79e-05 ***
+poutcomenonexistent           0.648241   0.084134   7.705 1.31e-14 ***
+poutcomesuccess               1.843049   0.076943  23.953  < 2e-16 ***
+euribor3m                    -0.479013   0.014153 -33.844  < 2e-16 ***
+---
+Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
+
+(Dispersion parameter for binomial family taken to be 1)
+
+    Null deviance: 28992  on 41175  degrees of freedom
+Residual deviance: 23075  on 41131  degrees of freedom
+AIC: 23165
+
+Number of Fisher Scoring iterations: 6
+
+
+> # The line "contacttelephone" is the test of H0 for hypothesis 4.
+> # Likelihood ratio test: does contact improve the model?
+> model_without_contact <- update(final_model, . ~ . - contact)
+
+> anova(model_without_contact, final_model, test = "Chisq")
+Analysis of Deviance Table
+
+Model 1: y ~ age + job + marital + education + default + housing + month + 
+    day_of_week + campaign + previous + poutcome + euribor3m
+Model 2: y ~ age + job + marital + education + default + housing + contact + 
+    month + day_of_week + campaign + previous + poutcome + euribor3m
+  Resid. Df Resid. Dev Df Deviance  Pr(>Chi)    
+1     41132      23086                          
+2     41131      23075  1    11.37 0.0007465 ***
+---
+Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
+
+> # Odds ratios with 95% confidence intervals
+> odds <- exp(cbind(OR = coef(final_model), confint.default(final_model)))
+
+> round(odds[c("contacttelephone", "poutcomesuccess", "campaign",
++              "euribor3m", "previous"), ], 3)
+                    OR 2.5 % 97.5 %
+contacttelephone 0.841 0.760  0.931
+poutcomesuccess  6.316 5.432  7.344
+campaign         0.949 0.932  0.967
+euribor3m        0.619 0.602  0.637
+previous         1.231 1.114  1.361
+
+> # For "cellular compared with telephone" we turn the odds ratio around
+> 1 / odds["contacttelephone", ]
+      OR    2.5 %   97.5 % 
+1.189342 1.316485 1.074478 
+
+> # Pseudo R-squared (McFadden)
+> 1 - final_model$deviance / final_model$null.deviance
+[1] 0.2040824
+
+> # ---- 5. Performance on the test data (model 2) ----
+> 
+> # Threshold 0.5: "yes" when the chance is above 50%
+> predicted_05 <- factor(ifelse(prob_2 > 0.5, "yes", "no"), levels = c("no", "yes"))
+
+> cm_05 <- table(Predicted = predicted_05, Actual = test$y)
+
+> cm_05
+         Actual
+Predicted   no  yes
+      no  7206  747
+      yes   95  187
+
+> TP <- cm_05["yes", "yes"]
+
+> FP <- cm_05["yes", "no"]
+
+> FN <- cm_05["no", "yes"]
+
+> TN <- cm_05["no", "no"]
+
+> (TP + TN) / sum(cm_05)   # accuracy
+[1] 0.8977535
+
+> TP / (TP + FP)           # precision
+[1] 0.6631206
+
+> TP / (TP + FN)           # recall
+[1] 0.2002141
+
+> 2 * TP / (2 * TP + FP + FN)   # F1 score
+[1] 0.3075658
+
+> # Only 11% say yes, so 0.5 is too high: we find too few of them.
+> # Threshold 0.2: "yes" when the chance is above 20%
+> predicted_02 <- factor(ifelse(prob_2 > 0.2, "yes", "no"), levels = c("no", "yes"))
+
+> cm_02 <- table(Predicted = predicted_02, Actual = test$y)
+
+> cm_02
+         Actual
+Predicted   no  yes
+      no  6622  429
+      yes  679  505
+
+> TP <- cm_02["yes", "yes"]
+
+> FP <- cm_02["yes", "no"]
+
+> FN <- cm_02["no", "yes"]
+
+> TN <- cm_02["no", "no"]
+
+> (TP + TN) / sum(cm_02)   # accuracy
+[1] 0.8654523
+
+> TP / (TP + FP)           # precision
+[1] 0.4265203
+
+> TP / (TP + FN)           # recall
+[1] 0.5406852
+
+> 2 * TP / (2 * TP + FP + FN)   # F1 score
+[1] 0.476865
+
+> # ROC curve and AUC
+> roc_curve <- roc(test$y, prob_2)
+
+> auc(roc_curve)
+Area under the curve: 0.7792
+
+> png("figures/h4_roc.png", width = 800, height = 800, res = 120)
+
+> plot(roc_curve, main = "ROC curve (test data)")
+
+> text(0.3, 0.2, paste("AUC =", round(auc(roc_curve), 3)))
+
+> dev.off()
+null device 
+          1 
+
+> # ---- 6. What does it mean for the bank? The 20% best clients ----
+> # We sort the clients by their chance of "yes" and call only the top 20%.
+> 
+> ordered_test <- test[order(prob_2, decreasing = TRUE), ]
+
+> top_20 <- ordered_test[1:round(0.2 * nrow(ordered_test)), ]
+
+> mean(top_20$y == "yes")                        # success rate in the top 20%
+[1] 0.3436551
+
+> sum(top_20$y == "yes") / sum(test$y == "yes")  # share of all "yes" we find
+[1] 0.6059957
+
+> # end of script

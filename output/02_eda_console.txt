@@ -1,0 +1,170 @@
+
+> # 02_eda.R
+> # Step 2: exploratory data analysis and descriptive statistics.
+> 
+> data <- read.csv("data/bank_clean.csv", stringsAsFactors = TRUE)
+
+> data$y <- factor(data$y, levels = c("no", "yes"))
+
+> data$month <- factor(data$month, levels = c("mar", "apr", "may", "jun", "jul",
++                                             "aug", "sep", "oct", "nov", "dec"))
+
+> # ---- 1. Numbers for the numeric variables ----
+> 
+> summary(data[, c("age", "duration", "campaign", "previous",
++                  "euribor3m", "emp.var.rate", "cons.conf.idx")])
+      age           duration         campaign         previous    
+ Min.   :17.00   Min.   :   0.0   Min.   : 1.000   Min.   :0.000  
+ 1st Qu.:32.00   1st Qu.: 102.0   1st Qu.: 1.000   1st Qu.:0.000  
+ Median :38.00   Median : 180.0   Median : 2.000   Median :0.000  
+ Mean   :40.02   Mean   : 258.3   Mean   : 2.568   Mean   :0.173  
+ 3rd Qu.:47.00   3rd Qu.: 319.0   3rd Qu.: 3.000   3rd Qu.:0.000  
+ Max.   :98.00   Max.   :4918.0   Max.   :56.000   Max.   :7.000  
+   euribor3m      emp.var.rate      cons.conf.idx  
+ Min.   :0.634   Min.   :-3.40000   Min.   :-50.8  
+ 1st Qu.:1.344   1st Qu.:-1.80000   1st Qu.:-42.7  
+ Median :4.857   Median : 1.10000   Median :-41.8  
+ Mean   :3.621   Mean   : 0.08192   Mean   :-40.5  
+ 3rd Qu.:4.961   3rd Qu.: 1.40000   3rd Qu.:-36.4  
+ Max.   :5.045   Max.   : 1.40000   Max.   :-26.9  
+
+> sd(data$age)
+[1] 10.42068
+
+> sd(data$campaign)
+[1] 2.770318
+
+> sd(data$duration)
+[1] 259.3053
+
+> # campaign (number of calls) is skewed to the right: the mean is bigger
+> # than the median
+> mean(data$campaign)
+[1] 2.567879
+
+> median(data$campaign)
+[1] 2
+
+> # ---- 2. The target variable ----
+> 
+> table(data$y)
+
+   no   yes 
+36537  4639 
+
+> round(prop.table(table(data$y)) * 100, 1)   # 11.3% yes
+
+  no  yes 
+88.7 11.3 
+
+> # ---- 3. Success rate for different groups (share of "yes") ----
+> 
+> round(prop.table(table(data$contact, data$y), 1), 3)
+           
+               no   yes
+  cellular  0.853 0.147
+  telephone 0.948 0.052
+
+> round(prop.table(table(data$poutcome, data$y), 1), 3)
+             
+                 no   yes
+  failure     0.858 0.142
+  nonexistent 0.912 0.088
+  success     0.349 0.651
+
+> round(prop.table(table(data$month, data$y), 1), 3)
+     
+         no   yes
+  mar 0.495 0.505
+  apr 0.795 0.205
+  may 0.936 0.064
+  jun 0.895 0.105
+  jul 0.910 0.090
+  aug 0.894 0.106
+  sep 0.551 0.449
+  oct 0.561 0.439
+  nov 0.899 0.101
+  dec 0.511 0.489
+
+> # ---- 4. Mean of some numbers for "yes" and "no" ----
+> 
+> tapply(data$age, data$y, mean)
+      no      yes 
+39.91099 40.91227 
+
+> tapply(data$campaign, data$y, mean)
+      no      yes 
+2.633385 2.051951 
+
+> tapply(data$duration, data$y, mean)   # long calls end in "yes", see report
+      no      yes 
+220.8681 553.2561 
+
+> tapply(data$euribor3m, data$y, mean)
+      no      yes 
+3.811482 2.123362 
+
+> # ---- 5. Graphs ----
+> # Each graph is saved as a png file in the folder "figures".
+> # To only look at a graph in RStudio, run the plot lines without the
+> # png(...) line and the dev.off() line.
+> 
+> 
+> # how many clients said yes?
+> png("figures/eda_target.png", width = 800, height = 600, res = 120)
+
+> barplot(table(data$y),
++         names.arg = c("no", "yes"),
++         col = c("lightblue", "salmon"),
++         main = "Did the client subscribe?",
++         ylab = "Number of clients")
+
+> dev.off()
+null device 
+          1 
+
+> # number of calls: original and log
+> png("figures/eda_campaign_hist.png", width = 1200, height = 600, res = 120)
+
+> par(mfrow = c(1, 2))
+
+> hist(data$campaign, breaks = 50,
++      main = "Calls per client",
++      xlab = "Number of calls (campaign)", col = "lightblue")
+
+> hist(log(data$campaign), breaks = 30,
++      main = "Log of calls per client",
++      xlab = "Log of number of calls", col = "lightblue")
+
+> dev.off()
+null device 
+          1 
+
+> # success rate by month
+> rate_month <- tapply(data$y == "yes", data$month, mean)
+
+> png("figures/eda_rate_by_month.png", width = 1000, height = 600, res = 120)
+
+> barplot(rate_month * 100,
++         col = "lightblue",
++         main = "Success rate by month of the call",
++         xlab = "Month", ylab = "Clients who said yes (%)")
+
+> dev.off()
+null device 
+          1 
+
+> # success rate by the economy: euribor 3 month rate
+> png("figures/eda_euribor_box.png", width = 900, height = 600, res = 120)
+
+> boxplot(euribor3m ~ y, data = data,
++         names = c("no", "yes"),
++         col = c("lightblue", "salmon"),
++         main = "Euribor 3 month rate and subscription",
++         xlab = "Subscribed", ylab = "Euribor 3 month rate")
+
+> dev.off()
+null device 
+          1 
+
+> # end of script

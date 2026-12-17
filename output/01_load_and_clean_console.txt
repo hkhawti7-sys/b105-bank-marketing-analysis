@@ -1,0 +1,179 @@
+
+> # 01_load_and_clean.R
+> # Step 1: load the data, check it, clean it.
+> # Run this script first. The other scripts need the file it creates.
+> #
+> # How to run: set the working directory to this folder
+> # (RStudio: Session > Set Working Directory > To Source File Location)
+> # and run the lines one by one with the Run button.
+> 
+> # ---- 1. Load the data ----
+> 
+> # The file uses ";" between the columns
+> data <- read.csv("data/bank-additional-full.csv", sep = ";", stringsAsFactors = TRUE)
+
+> head(data)
+  age       job marital   education default housing loan   contact month
+1  56 housemaid married    basic.4y      no      no   no telephone   may
+2  57  services married high.school unknown      no   no telephone   may
+3  37  services married high.school      no     yes   no telephone   may
+4  40    admin. married    basic.6y      no      no   no telephone   may
+5  56  services married high.school      no      no  yes telephone   may
+6  45  services married    basic.9y unknown      no   no telephone   may
+  day_of_week duration campaign pdays previous    poutcome emp.var.rate
+1         mon      261        1   999        0 nonexistent          1.1
+2         mon      149        1   999        0 nonexistent          1.1
+3         mon      226        1   999        0 nonexistent          1.1
+4         mon      151        1   999        0 nonexistent          1.1
+5         mon      307        1   999        0 nonexistent          1.1
+6         mon      198        1   999        0 nonexistent          1.1
+  cons.price.idx cons.conf.idx euribor3m nr.employed  y
+1         93.994         -36.4     4.857        5191 no
+2         93.994         -36.4     4.857        5191 no
+3         93.994         -36.4     4.857        5191 no
+4         93.994         -36.4     4.857        5191 no
+5         93.994         -36.4     4.857        5191 no
+6         93.994         -36.4     4.857        5191 no
+
+> str(data)
+'data.frame':	41188 obs. of  21 variables:
+ $ age           : int  56 57 37 40 56 45 59 41 24 25 ...
+ $ job           : Factor w/ 12 levels "admin.","blue-collar",..: 4 8 8 1 8 8 1 2 10 8 ...
+ $ marital       : Factor w/ 4 levels "divorced","married",..: 2 2 2 2 2 2 2 2 3 3 ...
+ $ education     : Factor w/ 8 levels "basic.4y","basic.6y",..: 1 4 4 2 4 3 6 8 6 4 ...
+ $ default       : Factor w/ 3 levels "no","unknown",..: 1 2 1 1 1 2 1 2 1 1 ...
+ $ housing       : Factor w/ 3 levels "no","unknown",..: 1 1 3 1 1 1 1 1 3 3 ...
+ $ loan          : Factor w/ 3 levels "no","unknown",..: 1 1 1 1 3 1 1 1 1 1 ...
+ $ contact       : Factor w/ 2 levels "cellular","telephone": 2 2 2 2 2 2 2 2 2 2 ...
+ $ month         : Factor w/ 10 levels "apr","aug","dec",..: 7 7 7 7 7 7 7 7 7 7 ...
+ $ day_of_week   : Factor w/ 5 levels "fri","mon","thu",..: 2 2 2 2 2 2 2 2 2 2 ...
+ $ duration      : int  261 149 226 151 307 198 139 217 380 50 ...
+ $ campaign      : int  1 1 1 1 1 1 1 1 1 1 ...
+ $ pdays         : int  999 999 999 999 999 999 999 999 999 999 ...
+ $ previous      : int  0 0 0 0 0 0 0 0 0 0 ...
+ $ poutcome      : Factor w/ 3 levels "failure","nonexistent",..: 2 2 2 2 2 2 2 2 2 2 ...
+ $ emp.var.rate  : num  1.1 1.1 1.1 1.1 1.1 1.1 1.1 1.1 1.1 1.1 ...
+ $ cons.price.idx: num  94 94 94 94 94 ...
+ $ cons.conf.idx : num  -36.4 -36.4 -36.4 -36.4 -36.4 -36.4 -36.4 -36.4 -36.4 -36.4 ...
+ $ euribor3m     : num  4.86 4.86 4.86 4.86 4.86 ...
+ $ nr.employed   : num  5191 5191 5191 5191 5191 ...
+ $ y             : Factor w/ 2 levels "no","yes": 1 1 1 1 1 1 1 1 1 1 ...
+
+> nrow(data)   # 41188
+[1] 41188
+
+> ncol(data)   # 21
+[1] 21
+
+> # ---- 2. Check for missing values ----
+> 
+> sum(is.na(data))   # 0
+[1] 0
+
+> # In this data, missing values are written as the word "unknown".
+> sum(data$job == "unknown")
+[1] 330
+
+> sum(data$marital == "unknown")
+[1] 80
+
+> sum(data$education == "unknown")
+[1] 1731
+
+> sum(data$default == "unknown")
+[1] 8597
+
+> sum(data$housing == "unknown")
+[1] 990
+
+> sum(data$loan == "unknown")
+[1] 990
+
+> # How many clients have at least one "unknown"?
+> any_unknown <- data$job == "unknown" | data$marital == "unknown" |
++   data$education == "unknown" | data$default == "unknown" |
++   data$housing == "unknown" | data$loan == "unknown"
+
+> sum(any_unknown)
+[1] 10700
+
+> mean(any_unknown)
+[1] 0.2597844
+
+> # If we deleted all these rows, we would lose about a quarter of the data.
+> # So we keep "unknown" as its own category. It can also carry information
+> # (for example, clients who do not answer a question).
+> 
+> # ---- 3. Check for duplicate rows ----
+> 
+> sum(duplicated(data))   # 12
+[1] 12
+
+> # The 12 rows are identical in all 21 columns (also the call duration in
+> # seconds). They look like double entries, so we remove them.
+> data <- data[!duplicated(data), ]
+
+> nrow(data)   # 41176
+[1] 41176
+
+> # ---- 4. Check the numbers for impossible values ----
+> 
+> summary(data$age)        # 17 to 98, possible
+   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. 
+  17.00   32.00   38.00   40.02   47.00   98.00 
+
+> summary(data$campaign)   # 1 to 56 calls, high but possible
+   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. 
+  1.000   1.000   2.000   2.568   3.000  56.000 
+
+> sum(data$duration == 0)  # 4 calls of 0 seconds, we keep them
+[1] 4
+
+> sum(data$pdays == 999)   # 999 means "not contacted before", not a real number
+[1] 39661
+
+> # We keep the extreme values. They are real clients and calls.
+> 
+> # ---- 5. Prepare the variables ----
+> 
+> # "no" first, so that "yes" is the event we model
+> data$y <- factor(data$y, levels = c("no", "yes"))
+
+> # "default = yes" has only 3 clients, which is too few for a model.
+> # We only keep: is the answer known or unknown?
+> table(data$default)
+
+     no unknown     yes 
+  32577    8596       3 
+
+> data$default <- factor(ifelse(data$default == "unknown", "unknown", "known"))
+
+> # "loan" and "housing" both have 990 unknown values (see step 2). They are
+> # the same clients, so we only use "housing" in the model.
+> table(data$loan, data$housing)
+         
+             no unknown   yes
+  no      16058       0 17880
+  unknown     0     990     0
+  yes      2557       0  3691
+
+> # Put the months in the right order
+> data$month <- factor(data$month,
++                      levels = c("mar", "apr", "may", "jun", "jul",
++                                 "aug", "sep", "oct", "nov", "dec"))
+
+> table(data$y)
+
+   no   yes 
+36537  4639 
+
+> round(prop.table(table(data$y)), 4)   # only 11.3% say yes
+
+    no    yes 
+0.8873 0.1127 
+
+> # ---- 6. Save the clean data ----
+> 
+> write.csv(data, "data/bank_clean.csv", row.names = FALSE)
+
+> # end of script

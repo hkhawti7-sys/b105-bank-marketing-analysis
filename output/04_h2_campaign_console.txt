@@ -1,0 +1,221 @@
+
+> # 04_h2_campaign.R
+> # Hypothesis 2: do clients who subscribe get a different number of calls
+> # than clients who do not subscribe?
+> #
+> # H0: the mean (log) number of calls is the same for "yes" and "no".
+> # H1: the mean (log) number of calls is different.
+> # alpha = 0.05
+> #
+> # Test: Welch two sample t-test on log(campaign).
+> # Backup test: Wilcoxon rank sum test.
+> 
+> data <- read.csv("data/bank_clean.csv", stringsAsFactors = TRUE)
+
+> data$y <- factor(data$y, levels = c("no", "yes"))
+
+> # ---- 1. Look at the groups ----
+> 
+> table(data$y)
+
+   no   yes 
+36537  4639 
+
+> tapply(data$campaign, data$y, mean)
+      no      yes 
+2.633385 2.051951 
+
+> tapply(data$campaign, data$y, median)
+ no yes 
+  2   2 
+
+> tapply(data$campaign, data$y, sd)
+      no      yes 
+2.873768 1.666353 
+
+> # ---- 2. Sampling for the normality check ----
+> # shapiro.test() accepts at most 5000 values, so we only use it on a
+> # random sample of 1000 clients from each group.
+> # The test itself (step 4) uses ALL clients.
+> 
+> set.seed(123)
+
+> rows_no <- sample(which(data$y == "no"), 1000)
+
+> rows_yes <- sample(which(data$y == "yes"), 1000)
+
+> sample_data <- data[c(rows_no, rows_yes), ]
+
+> table(sample_data$y)
+
+  no  yes 
+1000 1000 
+
+> # ---- 3. Check the assumptions ----
+> 
+> # Assumption 1: normality
+> shapiro.test(sample_data$campaign[sample_data$y == "no"])
+
+	Shapiro-Wilk normality test
+
+data:  sample_data$campaign[sample_data$y == "no"]
+W = 0.54316, p-value < 2.2e-16
+
+
+> shapiro.test(sample_data$campaign[sample_data$y == "yes"])
+
+	Shapiro-Wilk normality test
+
+data:  sample_data$campaign[sample_data$y == "yes"]
+W = 0.64336, p-value < 2.2e-16
+
+
+> shapiro.test(log(sample_data$campaign[sample_data$y == "no"]))
+
+	Shapiro-Wilk normality test
+
+data:  log(sample_data$campaign[sample_data$y == "no"])
+W = 0.84221, p-value < 2.2e-16
+
+
+> shapiro.test(log(sample_data$campaign[sample_data$y == "yes"]))
+
+	Shapiro-Wilk normality test
+
+data:  log(sample_data$campaign[sample_data$y == "yes"])
+W = 0.80512, p-value < 2.2e-16
+
+
+> # p is tiny also after the log. The number of calls is a whole number
+> # (1, 2, 3, ...), so it can never be perfectly normal.
+> # The groups are big (4,639 and 36,537), so the central limit theorem
+> # makes the t-test reliable. We also run a test without this assumption.
+> 
+> png("figures/h2_qqplots.png", width = 1200, height = 600, res = 120)
+
+> par(mfrow = c(1, 2))
+
+> qqnorm(sample_data$campaign, main = "Q-Q plot: number of calls")
+
+> qqline(sample_data$campaign)
+
+> qqnorm(log(sample_data$campaign), main = "Q-Q plot: log of number of calls")
+
+> qqline(log(sample_data$campaign))
+
+> dev.off()
+null device 
+          1 
+
+> # Assumption 2: equal variances
+> var.test(log(campaign) ~ y, data = data)
+
+	F test to compare two variances
+
+data:  log(campaign) by y
+F = 1.4142, num df = 36536, denom df = 4638, p-value < 2.2e-16
+alternative hypothesis: true ratio of variances is not equal to 1
+95 percent confidence interval:
+ 1.353895 1.476106
+sample estimates:
+ratio of variances 
+          1.414199 
+
+
+> # p is very small, so the variances are not equal: we use the Welch test.
+> 
+> # Assumption 3: independence. Each row is a different client.
+> 
+> # ---- 4. Run the test on all clients ----
+> 
+> result <- t.test(log(campaign) ~ y, data = data, var.equal = FALSE)
+
+> result
+
+	Welch Two Sample t-test
+
+data:  log(campaign) by y
+t = 16.223, df = 6426.8, p-value < 2.2e-16
+alternative hypothesis: true difference in means between group no and group yes is not equal to 0
+95 percent confidence interval:
+ 0.1343280 0.1712547
+sample estimates:
+ mean in group no mean in group yes 
+        0.6671259         0.5143346 
+
+
+> # ratio of the typical number of calls: "no" divided by "yes"
+> exp(result$estimate[1] - result$estimate[2])
+mean in group no 
+        1.165082 
+
+> exp(result$conf.int)
+[1] 1.143768 1.186793
+attr(,"conf.level")
+[1] 0.95
+
+> # Effect size: Cohen's d = difference of the means / pooled standard deviation
+> m <- tapply(log(data$campaign), data$y, mean)
+
+> s <- tapply(log(data$campaign), data$y, sd)
+
+> n <- table(data$y)
+
+> pooled_sd <- sqrt(((n[1] - 1) * s[1]^2 + (n[2] - 1) * s[2]^2) / (n[1] + n[2] - 2))
+
+> (m[1] - m[2]) / pooled_sd
+       no 
+0.2212053 
+
+> # ---- 5. Backup test ----
+> 
+> wilcox.test(campaign ~ y, data = data)
+
+	Wilcoxon rank sum test with continuity correction
+
+data:  campaign by y
+W = 94103174, p-value < 2.2e-16
+alternative hypothesis: true location shift is not equal to 0
+
+
+> # ---- 6. Success rate for each number of calls ----
+> 
+> # 10 or more calls are put together in one group
+> calls <- pmin(data$campaign, 10)
+
+> table(calls)
+calls
+    1     2     3     4     5     6     7     8     9    10 
+17634 10568  5340  2650  1599   979   629   400   283  1094 
+
+> rate_calls <- tapply(data$y == "yes", calls, mean)
+
+> round(rate_calls, 3)
+    1     2     3     4     5     6     7     8     9    10 
+0.130 0.115 0.107 0.094 0.075 0.077 0.060 0.043 0.060 0.036 
+
+> png("figures/h2_rate_by_calls.png", width = 1000, height = 600, res = 120)
+
+> barplot(rate_calls * 100,
++         col = "lightblue",
++         main = "Success rate by number of calls (10 = 10 or more)",
++         xlab = "Number of calls to the client",
++         ylab = "Clients who said yes (%)")
+
+> dev.off()
+null device 
+          1 
+
+> png("figures/h2_boxplot_log_calls.png", width = 900, height = 600, res = 120)
+
+> boxplot(log(campaign) ~ y, data = data,
++         names = c("no", "yes"),
++         col = c("lightblue", "salmon"),
++         main = "Log of the number of calls",
++         xlab = "Subscribed", ylab = "Log of number of calls")
+
+> dev.off()
+null device 
+          1 
+
+> # end of script
