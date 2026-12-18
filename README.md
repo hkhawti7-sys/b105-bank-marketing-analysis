@@ -1,6 +1,6 @@
-# B105 Applied Statistical Modeling: Bank Marketing Analysis
+# B105R Applied Statistical Modelling (WS0926 Retake): Bank Marketing Analysis
 
-Author: Hamza Khawti, GISMA University of Applied Sciences, December 2026
+Author: Hamza Khawti, December 2026
 
 ## Project description
 A Portuguese bank called its clients by phone to sell a term deposit. This project uses the real data of these
@@ -47,7 +47,7 @@ output/    console output of each script
 2. Set the working directory to the project folder: `setwd("path/to/b105-bank-marketing-analysis")`.
 3. Run the scripts in order, 01 first (it creates `data/bank_clean.csv`), then 02 to 06.
 4. The graphs are saved with `png()` and `dev.off()`. To see a graph in RStudio, run the plot lines without these two lines.
-- Tested with R 4.3.3. A random seed (`set.seed(123)`) is used, so the sample and the train/test split are repeatable.
+- Tested with R 4.3.3 and R 4.6.2. A random seed (`set.seed(123)`) is used, so the sample and the train/test split are repeatable.
 
 ## Main design decisions
 - All 41,176 rows (after removing 12 exact duplicates) are used for the tests, because the sample is large. A random sample of 1,000 per group is used only for the Shapiro-Wilk test (limit of 5,000 values).
